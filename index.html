@@ -149,6 +149,22 @@ body.has-tabs .dock { bottom: calc(68px + env(safe-area-inset-bottom)); padding-
 .choice.no { border-color: var(--bad); background: var(--bad-bg); }
 .choice.no .k { background: var(--bad); color: #fff; }
 .choice:disabled { cursor: default; }
+/* 문제 종류 표시와 어그로 */
+.qb { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 800; vertical-align: 1px; }
+.qb.rev { background: #fff0e3; color: #d4620a; }
+.qb.rt { background: #e8f0ff; color: #1e6fff; }
+.qb.ag { background: #fff0e3; color: #d4620a; }
+.agline b.up { color: var(--bad); }
+.agline b.down { color: var(--good); }
+.agrow { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.agrow:last-child { border-bottom: 0; }
+.agrow .w { flex: 1; min-width: 0; }
+.agrow .w b { display: block; font-size: 16px; }
+.agrow .w span { display: block; color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agrow .meter { width: 70px; height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; flex: none; }
+.agrow .meter i { display: block; height: 100%; background: linear-gradient(90deg, #ffb35c, #f04452); }
+.agrow .v { width: 22px; text-align: right; font-weight: 800; color: #d4620a; flex: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .qb.rev, :root:not([data-theme="light"]) .qb.ag { background: #3a2a18; color: #ffb35c; } :root:not([data-theme="light"]) .qb.rt { background: #1a2a48; color: #8fb6ff; } }
 /* 5번 '모름'은 보기처럼 안 보이게: 점선 테두리 + 노란 바탕 + 작은 높이, 가운데 정렬 */
 .choice.unk { justify-content: center; min-height: 48px; padding: 10px 16px; border: 2px dashed #e0b23a; background: var(--warn-bg); color: #8a6100; font-size: 15px; font-weight: 700; margin-top: 4px; }
 .choice.unk .k { background: #e0b23a; color: #fff; width: 24px; height: 24px; font-size: 13px; }
@@ -252,6 +268,14 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     if (!s || typeof s !== 'object' || Array.isArray(s)) { delete stats[id]; return; }
     s.r = +s.r || 0; s.w = +s.w || 0;
     if (s.due && !/^\d{4}-\d{2}-\d{2}$/.test(s.due)) delete s.due;
+    // 어그로(약점 점수 0~10)가 없던 예전 기록: 틀린 수×3 − 맞힌 수로 채운다. 아직 졸업 못 한 단어는 최소 1.
+    if (typeof s.ag !== 'number' || !(s.ag >= 0)) {
+      // 복습 일정이 없는 단어(졸업·처음부터 맞힘)는 0.
+      var a0 = Math.max(0, Math.min(10, 3 * s.w - s.r + (s.star ? 2 : 0)));
+      if (!s.due && !s.lw) a0 = 0; else if (a0 === 0) a0 = 1;
+      s.ag = a0;
+    }
+    s.ag = Math.max(0, Math.min(10, Math.round(s.ag)));
   });
   var prefs = Object.assign({ set: 'vocab', mode: 'en2ko', cat: '전체', src: false, review: false, count: 10, auto: true, tab: 'today', lv: 0 }, store.get('engq2.prefs', {}));
   function savePrefs() { store.set('engq2.prefs', prefs); }
@@ -491,6 +515,7 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
   function weight(it) {
     var s = stats[it.id];
     if (!s) return 1.2;
+    if (s.ag) return 1 + s.ag / 2;
     if (s.lw) return 3;
     if (s.r >= 3 && s.r >= 2 * s.w) return 0.4;
     return 1;
@@ -596,8 +621,13 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
   function explainNode(q, correct, picked) {
     var it = q.item;
     var box = h('div', { class: 'explain ' + (correct ? 'good' : 'bad') });
-    box.appendChild(h('div', { class: 'verdict' }, correct ? '정답입니다' : q.unk ? '헷갈림 — 오답으로 처리 (내일 복습)' : '오답입니다'));
+    box.appendChild(h('div', { class: 'verdict' }, correct ? '정답입니다' : q.unk ? '헷갈림 — 오답으로 처리' : '오답입니다'));
     if (!correct) box.appendChild(h('div', { class: 'line' }, h('span', { class: 'lab' }, '정답'), q.choices.filter(function (c) { return c.ok; })[0].t));
+    // 어그로 변화와 다음 출현일
+    if (q.agFrom != null && (q.agFrom || q.agTo || !correct)) {
+      var nx = q.dueAfter ? ' · 다음 출현 ' + q.dueAfter.slice(5).replace('-', '.') : (correct && !q.agTo ? ' · 졸업' : '');
+      box.appendChild(h('div', { class: 'line agline' }, h('span', { class: 'lab' }, '어그로'), q.agFrom + ' → ', h('b', { class: q.agTo > q.agFrom ? 'up' : 'down' }, String(q.agTo)), nx));
+    }
     if (it.kind === 'term') {
       box.appendChild(h('div', { class: 'head' }, h('b', null, it.ko), ' (' + it.en + ')'));
       box.appendChild(h('div', null, it.def));
@@ -639,8 +669,13 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     choices.appendChild(h('button', { class: 'choice unk', type: 'button', onclick: function () { answer(-1); } },
       h('span', { class: 'k' }, '5'), h('span', { class: 't' }, '헷갈림')));
     var main = h('div', { class: 'main' + (q.long ? ' long' : '') }, q.main);
+    // 문제 종류 표시: 복습(어그로 몇) / 재확인(맞혔던 단어) / 어그로만 남은 단어
+    var qs0 = stats[q.item.id], qt = todayStr(), badge = null;
+    if (qs0 && qs0.due && qs0.due <= qt) badge = h('span', { class: 'qb rev' }, '복습' + (qs0.ag ? ' · 어그로 ' + qs0.ag : ''));
+    else if (plan.rt.date === qt && plan.rt.ids.indexOf(q.item.id) >= 0 && !(qs0 && qs0.ls === qt)) badge = h('span', { class: 'qb rt' }, '재확인');
+    else if (qs0 && qs0.ag) badge = h('span', { class: 'qb ag' }, '어그로 ' + qs0.ag);
     var qcard = h('div', { class: 'card q' },
-      h('div', { class: 'label' }, q.label),
+      h('div', { class: 'label' }, q.label, badge),
       main,
       q.hint ? h('div', { class: 'hint' }, q.hint) : null,
       (q.mode === 'en2ko' || q.mode === 'syn') ? h('div', { class: 'hint' }, speakBtn(q.item.en)) : null);
@@ -682,7 +717,10 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     var ub = app.querySelector('.choice.unk');
     if (ub) { ub.disabled = true; if (unk) ub.classList.add('picked'); }
     q.unk = unk;
+    q.agFrom = agOf(q.item);
     applyAnswer(q.item, ok);
+    q.agTo = agOf(q.item);
+    q.dueAfter = (stats[q.item.id] || {}).due || null;
     if (ok) state.right++; else state.wrong.push(q.item);
     if (state.ctx && state.ctx.type === 'daily') {
       var dd = plan.days[state.ctx.dayIdx];
@@ -750,7 +788,17 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     if (typeof d.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) d.date = ymd(new Date());
     d.done = !!d.done; d.viewed = !!d.viewed;
   });
+  if (!plan.rt || typeof plan.rt !== 'object' || !Array.isArray(plan.rt.ids)) plan.rt = { date: '', ids: [] };
   function savePlan() { store.set('engq2.plan', plan); }
+  // 오늘의 재확인 문제: 하루에 한 번 뽑아 두고(다시 열어도 바뀌지 않게), 오늘 아직 안 푼 것만 낸다.
+  function todayRetest(exclude) {
+    var t = todayStr();
+    if (plan.rt.date !== t) { plan.rt = { date: t, ids: retestPick(Math.round(plan.perDay / 10), exclude || {}).map(function (it) { return it.id; }) }; savePlan(); }
+    return plan.rt.ids.map(function (id) { return BYID[id]; }).filter(function (it) {
+      if (!it || (exclude && exclude[it.id])) return false;
+      var s = stats[it.id]; return !(s && s.ls === t) && !isPending(it);
+    });
+  }
   var ORDER = [];
 
   function ymd(d) { function p(n) { return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
@@ -794,35 +842,46 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     return out;
   }
 
-  // 복습 간격: 틀리면 다음 날 → 맞히면 2일 뒤 → 4일 뒤 → 세 번 연속 맞히면 졸업
-  var STEPS = [1, 2, 4];
+  // 어그로(약점 점수 0~10): 틀리면 +3, 헷갈려요 +2, 맞히면 −1.
+  // 다음 출현일은 정해진 날이 아니라 범위 안에서 무작위. 어그로가 높을수록 더 빨리 다시 나온다.
+  // 복습일에 맞히면 간격이 늘고(2~4일 → 4~7일 → 7~10일), 복습 3번 연속 정답 + 어그로 0이면 졸업.
+  var AG_WRONG = 3, AG_CONF = 2, AG_MAX = 10;
+  function rnd(a, b) { return a + Math.floor(Math.random() * (b - a + 1)); }
+  function wrongGap(ag) { return ag >= 7 ? rnd(1, 2) : rnd(1, 3); }
+  function rightGap(box) { return box <= 1 ? rnd(2, 4) : box === 2 ? rnd(4, 7) : rnd(7, 10); }
   function applyAnswer(it, ok) {
     var t = todayStr();
-    var s = stats[it.id] || { r: 0, w: 0, lw: false };
+    var s = stats[it.id] || { r: 0, w: 0, lw: false, ag: 0 };
     if (!s.first) s.first = t;
+    s.ls = t;   // 마지막으로 푼 날(재확인 문제 고를 때 씀)
     if (ok) {
       s.r++; s.lw = false;
+      s.ag = Math.max(0, (s.ag || 0) - 1);
       if (s.due && s.due <= t) {
         s.box = (s.box || 0) + 1;
         // 복습을 맞히면 헷갈려요 표시와 되돌리기용 기록(sv)을 지운다. 남겨 두면 나중에 취소할 때 진행된 일정이 옛 상태로 되감긴다.
         delete s.star; delete s.sv;
-        if (s.box >= 3) { delete s.due; delete s.box; } else s.due = addDays(t, STEPS[s.box]);
+        if (s.box >= 3 && s.ag === 0) { delete s.due; delete s.box; } else s.due = addDays(t, rightGap(s.box));
       }
     } else {
-      s.w++; s.lw = true; s.box = 0; s.due = addDays(t, 1); delete s.sv;
+      s.w++; s.lw = true; s.box = 0;
+      s.ag = Math.min(AG_MAX, (s.ag || 0) + AG_WRONG);
+      s.due = addDays(t, wrongGap(s.ag)); delete s.sv;
     }
     stats[it.id] = s; saveStats();
   }
+  function agOf(it) { var s = stats[it.id]; return s ? (s.ag || 0) : 0; }
   // 헷갈려요: 누르기 전 복습 상태(sv)를 남겨 두었다가 다시 누르면 그대로 되돌린다.
   function markConfuse(it) {
     var t = todayStr();
-    var s = stats[it.id] || { r: 0, w: 0, lw: false };
+    var s = stats[it.id] || { r: 0, w: 0, lw: false, ag: 0 };
     if (s.star) return;
     if (!s.first) s.first = t;
-    s.sv = { due: s.due || null, box: s.box || 0 };
+    s.sv = { due: s.due || null, box: s.box || 0, ag: s.ag || 0 };
     s.star = true; s.box = 0;
-    var tomorrow = addDays(t, 1);
-    if (!s.due || s.due > tomorrow) s.due = tomorrow;
+    s.ag = Math.min(AG_MAX, (s.ag || 0) + AG_CONF);
+    var soon = addDays(t, rnd(1, 2));
+    if (!s.due || s.due > soon) s.due = soon;
     stats[it.id] = s; saveStats();
   }
   function unmarkConfuse(it) {
@@ -834,9 +893,10 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     if (s.sv) {
       if (s.sv.due) s.due = s.sv.due; else delete s.due;
       if (s.sv.box) s.box = s.sv.box; else delete s.box;
+      s.ag = s.sv.ag || 0;
       delete s.sv;
     }
-    if (!s.r && !s.w && !s.due) delete stats[it.id]; else stats[it.id] = s;
+    if (!s.r && !s.w && !s.due && !s.ag) delete stats[it.id]; else stats[it.id] = s;
     saveStats();
   }
   function isStar(it) { return !!(stats[it.id] && stats[it.id].star); }
@@ -851,13 +911,27 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
   function dueItems() {
     var t = todayStr(), out = [];
     Object.keys(stats).forEach(function (id) { if (stats[id].due && stats[id].due <= t && BYID[id]) out.push(BYID[id]); });
-    out.sort(function (a, b) { return stats[a.id].due < stats[b.id].due ? -1 : 1; });
+    // 밀린 날짜가 먼저, 같은 날이면 어그로 높은 것 먼저
+    out.sort(function (a, b) { var x = stats[a.id], y = stats[b.id]; return x.due !== y.due ? (x.due < y.due ? -1 : 1) : (y.ag || 0) - (x.ag || 0); });
     return out;
   }
-  // 아직 졸업하지 못한 항목: 복습 일정이 있거나 마지막에 틀림(오늘·진도·오답 시험·자유 퀴즈 모두 이 기준)
-  function isPending(it) { var s = stats[it.id]; return !!(s && (s.due || s.lw)); }
+  // 아직 졸업하지 못한 항목: 복습 일정이 있거나, 마지막에 틀렸거나, 어그로가 남음(오늘·진도·오답 시험·자유 퀴즈 모두 이 기준)
+  function isPending(it) { var s = stats[it.id]; return !!(s && (s.due || s.lw || s.ag > 0)); }
   function wrongPool() {
     return Object.keys(stats).filter(function (id) { return BYID[id] && isPending(BYID[id]); }).map(function (id) { return BYID[id]; });
+  }
+  // 재확인: 맞혀서 일정이 없는 단어(처음에 맞힌 것·졸업한 것) 중 3일 이상 안 본 것을 가끔 다시 낸다.
+  // 예전에 많이 틀렸던 것, 오래 안 본 것일수록 잘 뽑힌다.
+  function retestPick(n, exclude) {
+    var t = todayStr(), cut = addDays(t, -3), tk = takenIds(), cand = [];
+    Object.keys(stats).forEach(function (id) {
+      var s = stats[id], it = BYID[id];
+      if (!it || !tk[id] || exclude[id] || isPending(it) || s.r + s.w === 0) return;
+      if (s.ls && s.ls > cut) return;
+      var age = s.ls ? Math.round((new Date(t) - new Date(s.ls)) / 864e5) : 14;
+      cand.push({ it: it, k: Math.pow(Math.random(), 1 / (1 + 2 * s.w + Math.min(age, 30) / 7)) });
+    });
+    return cand.sort(function (a, b) { return b.k - a.k; }).slice(0, n).map(function (x) { return x.it; });
   }
   function curDay() { var l = plan.days[plan.days.length - 1]; return l && !l.done ? l : null; }
   // Day의 새 단어를 모두 풀었으면 완료로 표시한다. 데이터에서 빠진 단어는 푼 것으로 본다.
@@ -942,19 +1016,23 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
   }
   // 오늘의 퀴즈에 섞이는 복습: 이번 Day 단어는 빼고 최대 40개
   function dailyReview(d) { return dueItems().filter(function (it) { return d.ids.indexOf(it.id) < 0; }).slice(0, 40); }
+  function dayRetest(d) { var ex = {}; d.ids.forEach(function (id) { ex[id] = 1; }); return todayRetest(ex); }
   function startDaily() {
     var d = curDay(); if (!d) return;
     var fresh = d.ids.filter(function (id) { return d.ans[id] === undefined; }).map(function (id) { return BYID[id]; }).filter(Boolean);
     var rev = dailyReview(d);
-    if (!fresh.length) { finishDayIfDone(d); if (!rev.length) { renderHome(); return; } }
+    var rt = dayRetest(d);
+    if (!fresh.length) { finishDayIfDone(d); if (!rev.length && !rt.length) { renderHome(); return; } }
     plainScreen();
-    startQuiz(shuffle(fresh.concat(rev)), 'en2ko', { type: 'daily', dayIdx: plan.days.indexOf(d), set: 'words' });
+    startQuiz(shuffle(fresh.concat(rev, rt)), 'en2ko', { type: 'daily', dayIdx: plan.days.indexOf(d), set: 'words' });
   }
   function startReviewOnly() {
     var rev = dueItems().slice(0, 50);
-    if (!rev.length) return;
+    var ex = {}; rev.forEach(function (it) { ex[it.id] = 1; });
+    var rt = todayRetest(ex);
+    if (!rev.length && !rt.length) return;
     plainScreen();
-    startQuiz(shuffle(rev), 'en2ko', { type: 'review', set: 'words' });
+    startQuiz(shuffle(rev.concat(rt)), 'en2ko', { type: 'review', set: 'words' });
   }
   function renderToday() {
     var t = todayStr(), d = curDay();
@@ -968,6 +1046,7 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
       var answered = d.ids.filter(function (id) { return d.ans[id] !== undefined; }).length;
       var rightN = d.ids.filter(function (id) { return d.ans[id] === 1; }).length;
       var revN = dailyReview(d).length;   // 실제로 퀴즈에 섞이는 수(이번 Day 단어 제외, 최대 40)
+      var rtN = dayRetest(d).length;      // 맞혔던 단어 재확인
       out.push(h('div', { class: 'hero' },
         h('div', { class: 'k' }, 'Day ' + d.n + ' · ' + d.date.slice(5).replace('-', '.')),
         h('div', { class: 'big' }, '새 단어 ' + d.ids.length + '개'),
@@ -975,7 +1054,7 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
           h('button', { class: 'hbtn' + (d.viewed ? ' ghosty' : ''), type: 'button', onclick: renderWords }, d.viewed ? '다시 보기' : '보기')),
         h('div', { class: 'hr' }, h('span', null, '② 오늘의 퀴즈 ', h('b', null, answered + '/' + d.ids.length)),
           h('button', { class: 'hbtn' + (d.viewed ? '' : ' ghosty'), type: 'button', onclick: startDaily }, answered ? '이어서' : '시작')),
-        (revN || answered) ? h('div', { class: 'hr' }, h('span', null, revN ? '퀴즈에 복습 ' + revN + '개가 섞입니다' : ''), h('span', null, answered ? '첫 정답 ' + rightN : '')) : null));
+        (revN || rtN || answered) ? h('div', { class: 'hr' }, h('span', null, (revN || rtN) ? '퀴즈에 ' + [revN ? '복습 ' + revN : '', rtN ? '재확인 ' + rtN : ''].filter(Boolean).join(' · ') + '개 섞임' : ''), h('span', null, answered ? '첫 정답 ' + rightN : '')) : null));
     } else if (left > 0) {
       out.push(h('div', { class: 'hero' },
         h('div', { class: 'k' }, last && last.date === t ? '오늘 분량을 끝냈습니다' : (last ? '다음 Day를 시작할 차례입니다' : '첫 Day를 시작해 보세요')),
@@ -1004,15 +1083,15 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
       h('button', { type: 'button', onclick: function () { prefs.tab = 'wrong'; savePrefs(); renderHome(); } }, icon('test', 'ic'), '오답 시험')));
 
     out.push(h('div', { class: 'card tight' },
-      li('c-orange', '복', '오늘 복습할 단어', '틀리거나 헷갈려요를 누른 단어', due.length + '개', due.length ? startReviewOnly : null),
-      li('c-red', '오', '틀린 채 남은 단어', '세 번 연속 맞히면 빠집니다', wrongN + '개', function () { prefs.tab = 'wrong'; savePrefs(); renderHome(); }),
+      li('c-orange', '복', '오늘 복습할 단어', '출현일이 된 단어 (어그로 높은 것 먼저)', due.length + '개', due.length ? startReviewOnly : null),
+      li('c-red', '어', '어그로 남은 단어', '어그로 높은 순으로 오답 시험', wrongN + '개', function () { prefs.tab = 'wrong'; savePrefs(); renderHome(); }),
       li('c-blue', '지', '지난 Day 다시 보기', '단어 보기 · 다시 퀴즈', plan.days.length + '개 Day', plan.days.length ? renderDays : null)));
 
     out.push(h('h2', null, '하루 새 단어 수'));
     out.push(h('div', { class: 'seg', role: 'group', 'aria-label': '하루 새 단어 수' }, [50, 75, 100].map(function (n) {
       return h('button', { type: 'button', 'aria-pressed': plan.perDay === n ? 'true' : 'false', onclick: function () { plan.perDay = n; savePlan(); renderToday(); } }, n + '개');
     })));
-    out.push(h('p', { class: 'sub', style: 'margin:10px 4px 0' }, '바꾸면 다음 Day부터 적용됩니다. 한 Day 안에는 쉬움·보통·어려움이 전체 비율대로 섞입니다. 틀린 단어는 다음 날, 맞히면 2일·4일 뒤에 다시 나옵니다.'));
+    out.push(h('p', { class: 'sub', style: 'margin:10px 4px 0' }, '바꾸면 다음 Day부터 적용됩니다. 한 Day 안에는 쉬움·보통·어려움이 전체 비율대로 섞입니다. 틀린 단어는 어그로 +3에 1~3일 안에 무작위로 다시 나오고(어그로 7 이상은 1~2일), 맞히면 어그로 −1에 2~4일 → 4~7일 → 7~10일로 간격이 늘어납니다. 맞혔던 단어도 하루 ' + Math.round(plan.perDay / 10) + '개씩 재확인으로 섞입니다.'));
     show(out);
     window.scrollTo(0, 0);
   }
@@ -1124,7 +1203,7 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     ORDER.forEach(function (it) {
       var s = stats[it.id]; if (!s || s.r + s.w === 0) return;   // 헷갈려요만 누르고 안 푼 단어는 세지 않는다
       seen++; right += s.r; ans += s.r + s.w;
-      if (s.w > 0 && !s.due && !s.lw) graduated++;
+      if (s.w > 0 && !isPending(it)) graduated++;
     });
     var pend = wrongPool().length, due = dueItems().length;
     var remainDays = Math.ceil((tot - done) / plan.perDay);
@@ -1149,9 +1228,9 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
         li('c-red', '숙', '숙어', null, idDone + ' / ' + idTot)])),
       h('div', { class: 'card tight' },
         li('c-blue', '%', '정답률', '푼 단어 ' + seen + '개', ans ? Math.round(100 * right / ans) + '%' : '-'),
-        li('c-red', '오', '틀린 채 남은 단어', null, pend + '개', function () { prefs.tab = 'wrong'; savePrefs(); renderHome(); }),
+        li('c-red', '어', '어그로 남은 단어', null, pend + '개', function () { prefs.tab = 'wrong'; savePrefs(); renderHome(); }),
         li('c-orange', '복', '오늘 복습할 단어', null, due + '개', due ? startReviewOnly : null),
-        li('c-green', '졸', '틀렸다가 졸업한 단어', '복습에서 세 번 연속 맞힘', graduated + '개')),
+        li('c-green', '졸', '틀렸다가 졸업한 단어', '어그로 0 + 복습 세 번 연속 정답', graduated + '개')),
       plan.days.length ? [h('h2', null, 'Day 기록'), h('div', { class: 'card tight hist' }, hist)] : null,
       voiceBox(),
       h('div', { class: 'toggle', style: 'margin-top:8px' },
@@ -1170,17 +1249,31 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     var wmode = 'en2ko';
     var cnt = prefs.wcount === undefined ? 20 : prefs.wcount;
     var nQ = cnt ? Math.min(cnt, pool.length) : pool.length;
-    var dueN = dueItems().length;
+    var hi = 0, mid = 0, lo = 0;
+    pool.forEach(function (it) { var a = agOf(it); if (a >= 7) hi++; else if (a >= 4) mid++; else lo++; });
+    // 어그로 높은 순(같은 점수끼리는 무작위)
+    var ranked = pool.map(function (it) { return { it: it, k: agOf(it) + Math.random() * 0.9 }; }).sort(function (a, b) { return b.k - a.k; }).map(function (x) { return x.it; });
+    var top = ranked.slice(0, 15);
+    var showAll = !!window.__agAll;
     show(shell('wrong'),
-      h('div', { class: 'hero', style: 'background:linear-gradient(135deg,#ff6b76,#f04452)' },
-        h('div', { class: 'k' }, '아직 졸업하지 못한 단어 (틀림·헷갈림)'),
+      h('div', { class: 'hero', style: 'background:linear-gradient(135deg,#ff8a3d,#f04452)' },
+        h('div', { class: 'k' }, '어그로가 남은 단어 (틀림·헷갈림)'),
         h('div', { class: 'big' }, pool.length + '개'),
-        h('div', { class: 'hr' }, h('span', null, '오늘 복습일인 ' + dueN + '개는 맞히면 간격이 늘어납니다'))),
-      h('p', { class: 'sub', style: 'margin:10px 4px 0' }, '복습일이 아직 안 된 단어는 맞혀도 연습으로만 기록되고 일정은 그대로입니다. 틀리면 어떤 단어든 내일 다시 나옵니다. 세 번의 복습을 연속으로 맞히면 졸업합니다.'),
+        h('div', { class: 'hr' }, h('span', null, '높음(7~10) ' + hi + ' · 중간(4~6) ' + mid + ' · 낮음(1~3) ' + lo))),
+      h('p', { class: 'sub', style: 'margin:10px 4px 0' }, '어그로가 높은 단어부터 냅니다. 맞히면 −1, 틀리면 +3. 0이 되고 복습을 세 번 연속 맞히면 졸업합니다.'),
+      pool.length ? [h('h2', null, '어그로 높은 단어'),
+        h('div', { class: 'card tight' }, (showAll ? ranked : top).map(function (it) {
+          var a = agOf(it), s = stats[it.id];
+          return h('div', { class: 'agrow' },
+            h('div', { class: 'w' }, h('b', null, it.en), h('span', null, (it._k || koShort(it)) + ' · 틀림 ' + s.w + ' · 맞힘 ' + s.r)),
+            h('div', { class: 'meter' }, h('i', { style: 'width:' + (a * 10) + '%' })),
+            h('div', { class: 'v' }, a));
+        }), pool.length > 15 ? h('button', { class: 'link', type: 'button', style: 'margin-top:6px', onclick: function () { window.__agAll = !showAll; renderWrong(); } }, showAll ? '접기' : '전체 ' + pool.length + '개 보기') : null)] : null,
       h('h2', null, '문제 수'),
       h('div', { class: 'seg' }, [10, 20, 50, 0].map(function (c) { return h('button', { type: 'button', 'aria-pressed': cnt === c ? 'true' : 'false', onclick: function () { prefs.wcount = c; savePrefs(); renderWrong(); } }, c ? c + '문제' : '전부'); })),
       h('div', { class: 'dock' }, h('button', { class: 'primary', type: 'button', disabled: !pool.length, onclick: function () {
-        var pick = shuffle(pool); if (cnt) pick = pick.slice(0, cnt);
+        var pick = ranked.slice(); if (cnt) pick = pick.slice(0, cnt);
+        pick = shuffle(pick);
         plainScreen();
         startQuiz(pick, wmode, { type: 'wrong', set: 'words' });
       } }, pool.length ? '시험 시작 (' + nQ + '문제)' : '틀린 단어가 없습니다')));
