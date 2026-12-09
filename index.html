@@ -649,10 +649,7 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     if (it.note) box.appendChild(h('div', { class: 'line' }, h('span', { class: 'lab' }, '메모'), it.note));
     if (it.confuse && it.confuse.length) box.appendChild(h('div', { class: 'line' }, h('span', { class: 'lab' }, '혼동'), it.confuse.join(', ')));
     if (it.src) box.appendChild(h('div', { class: 'line' }, h('span', { class: 'tag src' }, '기출'), ' ' + it.src));
-    var sb = confuseBtn(it, '헷갈려요 ✓ 내일 복습 (다시 누르면 취소)', '헷갈려요 (내일 복습에 넣기)');
-    sb.style.marginTop = '10px';
-    sb.addEventListener('click', function () { clearTimeout(timer); });
-    box.appendChild(sb);
+    // 해설의 헷갈려요 버튼은 뺐다(사용자 요청). 모르면 보기의 5번 '헷갈림'을 누른다. 단어 보기 화면의 헷갈려요는 그대로.
     return box;
   }
   function renderQuiz() {
@@ -737,7 +734,11 @@ window.__EMBEDDED__ = {"vocab":[{"id":"v001","cat":"기출2026","en":"deteriorat
     dock.hidden = false;
     dock.replaceChildren(h('button', { class: 'primary', type: 'button', onclick: next }, last ? '결과 보기' : '다음 문제'));
     if (ok && prefs.auto && !last) { timer = setTimeout(next, 1100); }
-    else if (!ok) { fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    // 맞히든 틀리든 해설 끝까지 보이게 화면 맨 아래로 내린다(아래 고정 버튼에 가리지 않게 #app 아래 여백 확보됨).
+    var y0 = window.scrollY, qNow = q;
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+    // 부드러운 스크롤이 안 먹는 기기 대비: 0.6초 뒤에도 그대로면 바로 내린다.
+    setTimeout(function () { if (state && state.qs[state.i] === qNow && window.scrollY === y0) window.scrollTo(0, document.documentElement.scrollHeight); }, 600);
   }
   function next() {
     clearTimeout(timer);
